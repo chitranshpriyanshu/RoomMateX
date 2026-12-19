@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secrets & environment
+.env
+.streamlit/secrets.toml
+
+# Local survey data containing PII (commit synthetic samples instead)
+data/raw/
+data/processed/
