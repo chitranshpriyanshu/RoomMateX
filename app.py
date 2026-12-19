@@ -1,3 +1,5 @@
+import hashlib
+import io
 import os
 import random
 import streamlit as st
@@ -8,13 +10,13 @@ import networkx as nx
 import seaborn as sns
 import matplotlib.pyplot as plt
 
-from src.data.feature_engine import HOBBY_COLS, pair_score
+from src.data.feature_engine import NUMERIC_COLS, HOBBY_COLS, pair_score
 from src.graph.graph_builder import build_edges
 from src.graph.matcher import max_weight_matching
 from src.utils.email_sender import send_email
 
 # ---------------- PAGE CONFIG (must be first Streamlit call) ----------------
-st.set_page_config(page_title="CASPER Dashboard", layout="wide")
+st.set_page_config(page_title="RoomMateX Dashboard", layout="wide")
 
 
 # ---------------- SECRETS HELPER ----------------
@@ -29,14 +31,14 @@ def get_secret(key, default=None):
 
 # ---------------- LOGIN CONFIG ----------------
 USERNAME = get_secret("APP_USER", "admin")
-PASSWORD = get_secret("APP_PASS", "casper123")
+PASSWORD = get_secret("APP_PASS", "roommatex123")
 
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 
 # ---------------- LOGIN PAGE ----------------
 if not st.session_state.logged_in:
-    st.title("CASPER Login")
+    st.title("RoomMateX Login")
 
     username = st.text_input("Username")
     password = st.text_input("Password", type="password")
@@ -53,7 +55,7 @@ if not st.session_state.logged_in:
 # ---------------- HEADER ----------------
 col_title, col_logout = st.columns([8, 1])
 with col_title:
-    st.title("CASPER Roommate Matching System")
+    st.title("RoomMateX Roommate Matching System")
 with col_logout:
     if st.button("Logout"):
         st.session_state.logged_in = False
@@ -62,12 +64,44 @@ with col_logout:
 # ---------------- DATA ----------------
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_PATH = os.path.join(BASE_DIR, "data", "processed", "cleaned_data.csv")
+REQUIRED_COLS = ["name", "Email", "gender"] + NUMERIC_COLS + HOBBY_COLS
 
-if not os.path.exists(DATA_PATH):
-    st.error(f"Dataset not found at {DATA_PATH}")
+st.sidebar.header("Dataset")
+uploaded_file = st.sidebar.file_uploader(
+    "Upload cleaned CSV",
+    type=["csv"],
+    help="Upload cleaned_data.csv to run matching without storing student data in GitHub.",
+)
+
+if uploaded_file is not None:
+    raw_bytes = uploaded_file.getvalue()
+    try:
+        df = pd.read_csv(io.BytesIO(raw_bytes)).reset_index(drop=True)
+    except Exception as exc:
+        st.error(f"Failed to read uploaded CSV: {exc}")
+        st.stop()
+    data_source_id = ("upload", hashlib.sha256(raw_bytes).hexdigest())
+    st.sidebar.success(f"Loaded `{uploaded_file.name}` ({len(df)} rows)")
+elif os.path.exists(DATA_PATH):
+    df = pd.read_csv(DATA_PATH).reset_index(drop=True)
+    data_source_id = ("local", DATA_PATH, os.path.getmtime(DATA_PATH))
+    st.sidebar.caption(f"Using local `cleaned_data.csv` ({len(df)} rows)")
+else:
+    st.info("No dataset loaded. Upload `cleaned_data.csv` in the sidebar to get started.")
     st.stop()
 
-df = pd.read_csv(DATA_PATH).reset_index(drop=True)
+if df.empty:
+    st.error("The loaded dataset is empty.")
+    st.stop()
+
+missing_cols = [col for col in REQUIRED_COLS if col not in df.columns]
+if missing_cols:
+    st.error(f"Dataset is missing required columns: {', '.join(missing_cols)}")
+    st.stop()
+
+if st.session_state.get("data_source_id") != data_source_id:
+    st.session_state.data_source_id = data_source_id
+    st.session_state.match_state = None
 
 # ---------------- SIDEBAR ----------------
 st.sidebar.header("Parameters")
@@ -169,7 +203,7 @@ if "match_state" not in st.session_state:
     st.session_state.match_state = None
 
 # ---------------- RUN ----------------
-if st.button("Run CASPER Matching"):
+if st.button("Run RoomMateX Matching"):
     edges = build_edges(df, lambda_=lambda_, threshold=threshold)
     blossom_pairs = list(max_weight_matching(edges))
 
@@ -183,13 +217,13 @@ if st.button("Run CASPER Matching"):
     room_numbers = list(range(100, 100 + len(final_pairs)))
     random.shuffle(room_numbers)
     pair_with_rooms = [
-        (a, b, room_numbers[i], "CASPER" if frozenset((a, b)) in blossom_set else "Fallback")
+        (a, b, room_numbers[i], "RoomMateX" if frozenset((a, b)) in blossom_set else "Fallback")
         for i, (a, b) in enumerate(final_pairs)
     ]
 
     greedy_baseline_pairs, _ = greedy_pair(list(df.index), penalty_lambda=lambda_)
     greedy_score = average_score(greedy_baseline_pairs, penalty_lambda=lambda_)
-    casper_score = average_score(final_pairs, penalty_lambda=lambda_)
+    roommatex_score = average_score(final_pairs, penalty_lambda=lambda_)
 
     st.session_state.match_state = {
         "final_pairs": final_pairs,
@@ -198,7 +232,7 @@ if st.button("Run CASPER Matching"):
         "lambda": lambda_,
         "threshold": threshold,
         "greedy_score": greedy_score,
-        "casper_score": casper_score,
+        "roommatex_score": roommatex_score,
     }
 
 # ---------------- STOP IF NOT RUN ----------------
@@ -213,12 +247,12 @@ leftover = state["leftover"]
 run_lambda = state["lambda"]
 run_threshold = state["threshold"]
 greedy_score = state["greedy_score"]
-casper_score = state["casper_score"]
+roommatex_score = state["roommatex_score"]
 
 if run_lambda != lambda_ or run_threshold != threshold:
     st.info(
         f"Showing results from lambda={run_lambda}, threshold={run_threshold}. "
-        "Click 'Run CASPER Matching' to re-run with updated sliders."
+        "Click 'Run RoomMateX Matching' to re-run with updated sliders."
     )
 
 # ---------------- METRICS ----------------
@@ -226,15 +260,15 @@ col1, col2, col3, col4 = st.columns(4)
 col1.metric("Students", len(df))
 col2.metric("Pairs Formed", len(final_pairs))
 col3.metric("Unmatched", len(leftover))
-col4.metric("Avg Score", f"{casper_score:.3f}")
+col4.metric("Avg Score", f"{roommatex_score:.3f}")
 
 # ---------------- COMPARISON ----------------
 st.subheader("Algorithm Comparison (Same Parameters)")
 colA, colB, colC = st.columns(3)
 colA.metric("Greedy Baseline", f"{greedy_score:.3f}")
-colB.metric("CASPER (Blossom)", f"{casper_score:.3f}")
+colB.metric("RoomMateX (Blossom)", f"{roommatex_score:.3f}")
 
-delta = casper_score - greedy_score
+delta = roommatex_score - greedy_score
 if abs(greedy_score) > 1e-9:
     pct = (delta / abs(greedy_score)) * 100
     colC.metric("Delta", f"{delta:+.3f}", f"{pct:+.2f}%")

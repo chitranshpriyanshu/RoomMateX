@@ -97,7 +97,7 @@ def main():
     print(f"Total Edges: {len(edges)}")
 
     matches = list(max_weight_matching(edges))
-    print(f"Total Matches (CASPER): {len(matches)}")
+    print(f"Total Matches (RoomMateX): {len(matches)}")
 
     matched_nodes = {n for pair in matches for n in pair}
     unmatched = [i for i in df.index if i not in matched_nodes]
@@ -115,13 +115,13 @@ def main():
 
     greedy_pairs, _ = greedy_pair_same_gender(df, list(df.index), lambda_=LAMBDA_)
     print(f"Avg Score (Greedy Baseline): {avg_score(greedy_pairs, score_lookup):.3f}")
-    print(f"Avg Score (CASPER Final):    {avg_score(final_pairs, score_lookup):.3f}")
+    print(f"Avg Score (RoomMateX Final): {avg_score(final_pairs, score_lookup):.3f}")
 
     print("\n=== FINAL ROOMMATE ASSIGNMENT (WITH REASONS) ===\n")
     for a, b in final_pairs:
         name_a = df.loc[a, 'name']
         name_b = df.loc[b, 'name']
-        tag = "CASPER" if frozenset((a, b)) in match_set else "FALLBACK"
+        tag = "RoomMateX" if frozenset((a, b)) in match_set else "FALLBACK"
         score = score_lookup(a, b)
 
         print(f"{name_a}  <->  {name_b}   | {tag} | Score: {score:.3f}")

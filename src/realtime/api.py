@@ -4,7 +4,7 @@ from src.data.feature_engine import NUMERIC_COLS, HOBBY_COLS
 from src.graph.graph_builder import build_edges
 from src.graph.matcher import max_weight_matching
 
-app = FastAPI(title="CASPER Matching API")
+app = FastAPI(title="RoomMateX Matching API")
 
 REQUIRED_COLS = ["gender"] + NUMERIC_COLS + HOBBY_COLS
 
